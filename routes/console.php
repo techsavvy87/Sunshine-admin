@@ -11,6 +11,8 @@ use App\Console\Commands\MonitorPetVaccineExpirations;
 use App\Console\Commands\SendBoardingBookingReminders;
 use App\Console\Commands\SendBoardingPreCheckinEmails;
 use App\Console\Commands\SendTimeSlotScheduleReminders;
+use App\Console\Commands\SyncPlatformInvoices;
+use App\Console\Commands\SendPlatformInvoiceGraceReminders;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -62,3 +64,11 @@ Artisan::command('inspire', function () {
 //     ->timezone('America/New_York')
 //     ->dailyAt('08:00')
 //     ->withoutOverlapping();
+Schedule::command(SyncPlatformInvoices::class)
+    ->timezone('America/New_York')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping();
+Schedule::command(SendPlatformInvoiceGraceReminders::class)
+    ->timezone('America/New_York')
+    ->dailyAt('09:00')
+    ->withoutOverlapping();

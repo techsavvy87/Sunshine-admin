@@ -4,7 +4,7 @@ namespace App\Http\Controllers\web;
 
 use App\Http\Controllers\Controller;
 use App\Models\StripeSubscriptionWebhookEvent;
-use App\Services\Subscription\FacilitySubscriptionService;
+use App\Services\PlatformInvoice\PlatformInvoiceService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,12 +14,12 @@ use Stripe\Exception\SignatureVerificationException;
 use Stripe\Webhook;
 
 /**
- * Receives Stripe events for the facility -> platform subscription.
+ * Receives Stripe events for platform invoice payments.
  * The pet owner -> facility payments use StripeWebhookController instead.
  */
 class SubscriptionWebhookController extends Controller
 {
-    public function __construct(private FacilitySubscriptionService $subscriptions)
+    public function __construct(private PlatformInvoiceService $platformInvoices)
     {
     }
 
@@ -64,46 +64,13 @@ class SubscriptionWebhookController extends Controller
     {
         $object = $event->data->object;
 
-        switch ($event->type) {
-            case 'checkout.session.completed':
-                if ($this->subscriptions->checkoutSessionBelongsToFacility($object) && $object->subscription) {
-                    $this->subscriptions->syncFromStripe(is_string($object->subscription) ? $object->subscription : $object->subscription->id);
-                }
-                break;
-
-            case 'customer.subscription.created':
-            case 'customer.subscription.updated':
-            case 'customer.subscription.deleted':
-                // Re-fetch so out-of-order deliveries always land on Stripe's latest state.
-                $this->subscriptions->syncFromStripe($object->id);
-                break;
-
-            case 'invoice.paid':
-            case 'invoice.payment_failed':
-                $this->handleInvoice($event->type, $object);
-                break;
-
-            default:
-                Log::info('Unhandled subscription webhook event', ['type' => $event->type]);
-        }
-    }
-
-    private function handleInvoice(string $type, $invoice): void
-    {
-        $subscriptionId = $this->subscriptions->invoiceSubscriptionId($invoice);
-        if (!$subscriptionId) {
+        if (config('pawprint.payments_enabled')
+            && in_array($event->type, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)
+            && $this->platformInvoices->isPlatformInvoiceSession($object)) {
+            $this->platformInvoices->markPaidFromCheckoutSession($object);
             return;
         }
 
-        $subscription = $this->subscriptions->syncFromStripe($subscriptionId);
-        if (!$subscription) {
-            return;
-        }
-
-        if ($type === 'invoice.payment_failed') {
-            $this->subscriptions->recordPaymentFailed($subscription);
-        }
-
-        $this->subscriptions->recordInvoice($subscription, $invoice);
+        Log::info('Unhandled subscription webhook event', ['type' => $event->type]);
     }
 }

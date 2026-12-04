@@ -35,7 +35,7 @@ use App\Http\Controllers\web\PreCheckinController;
 use App\Http\Controllers\web\PaymentController;
 use App\Http\Controllers\web\AdminPaymentController;
 use App\Http\Controllers\web\StripeWebhookController;
-use App\Http\Controllers\web\SubscriptionController;
+use App\Http\Controllers\web\PlatformInvoiceController;
 use App\Http\Controllers\web\SubscriptionWebhookController;
 
 Route::controller(PreCheckinController::class)->group(function () {
@@ -61,6 +61,15 @@ Route::controller(CustomerController::class)->group(function () {
 Route::post('/stripe/webhook', [StripeWebhookController::class, 'handle'])->name('stripe.webhook')->withoutMiddleware(['csrf']);
 Route::post('/stripe/subscription-webhook', [SubscriptionWebhookController::class, 'handle'])->name('stripe.subscription-webhook');
 
+// Email "Pay Now" link: per-invoice token instead of a login.
+Route::controller(\App\Http\Controllers\web\PlatformInvoicePaymentLinkController::class)
+    ->middleware('throttle:30,1')
+    ->group(function () {
+        Route::get('/invoice-payment/{invoice:uuid}', 'start')->name('platform-invoice.pay');
+        Route::get('/invoice-payment/{invoice:uuid}/complete', 'complete')->name('platform-invoice.complete');
+        Route::get('/invoice-payment/{invoice:uuid}/cancelled', 'cancelled')->name('platform-invoice.cancelled');
+    });
+
 Route::controller(AuthController::class)->group(function () {
     Route::get('/login', 'login')->name('login');
     Route::post('/login/handle', 'handleLogin')->name('login-handle');
@@ -75,15 +84,14 @@ Route::middleware(['auth', 'subscription'])->group(function () {
         Route::get('/logout', 'logout')->name('logout');
     });
 
-    // Reachable without an active subscription (see EnsureFacilitySubscribed).
-    Route::controller(SubscriptionController::class)->group(function () {
+    // Manual platform invoices from PawPrint. Reachable while access is
+    // restricted (subscription.* is exempt in EnsureFacilitySubscribed).
+    Route::controller(PlatformInvoiceController::class)->group(function () {
         Route::get('/subscription/required', 'required')->name('subscription.required');
-        Route::get('/subscription', 'index')->name('subscription.index');
-        Route::post('/subscription/checkout', 'checkout')->name('subscription.checkout');
-        Route::get('/subscription/success', 'success')->name('subscription.success');
-        Route::post('/subscription/cancel', 'cancel')->name('subscription.cancel');
-        Route::post('/subscription/resume', 'resume')->name('subscription.resume');
-        Route::post('/subscription/portal', 'portal')->name('subscription.portal');
+        Route::get('/subscription/invoices', 'index')->name('subscription.invoices.index');
+        Route::get('/subscription/invoices/{invoice:uuid}/pay', 'show')->name('subscription.invoices.show');
+        Route::post('/subscription/invoices/{invoice:uuid}/pay', 'pay')->name('subscription.invoices.pay');
+        Route::get('/subscription/invoices/success', 'success')->name('subscription.invoices.success');
     });
 
     Route::controller(DashboardController::class)->group(function () {
