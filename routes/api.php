@@ -12,6 +12,7 @@ use App\Http\Controllers\api\PaymentController;
 use App\Http\Controllers\api\PackageController;
 use App\Http\Controllers\api\ContactController;
 use App\Http\Controllers\api\NotificationController;
+use App\Http\Controllers\api\PawPrintInvoiceController;
 
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/register', [AuthController::class, 'register']);
@@ -19,6 +20,11 @@ Route::post('/register/verify', [AuthController::class, 'verifyRegister']);
 Route::post('/forgot/password', [AuthController::class, 'forgotPassword']);
 Route::post('/reset/password', [AuthController::class, 'resetPassword']);
 Route::post('/contact', [ContactController::class, 'submit']);
+
+// Platform subscription invoices pushed by the PawPrint WordPress site (HMAC-signed).
+Route::post('/pawprint/facility-invoices', [PawPrintInvoiceController::class, 'store'])
+  ->middleware(['throttle:30,1', 'pawprint.signature'])
+  ->name('pawprint.facility-invoices.store');
 
 Route::middleware(['auth:sanctum'])->group(function () {
   Route::get('/logout', [AuthController::class, 'logout']);

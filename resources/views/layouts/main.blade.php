@@ -240,9 +240,9 @@
                 </a>
                 @endif
                 @if (isFacilityOwner())
-                <a class="sidebar-menu-item" href="{{ route('subscription.index') }}">
-                  <span class="iconify lucide--credit-card size-4"></span>
-                  Subscription
+                <a class="sidebar-menu-item" href="{{ route('subscription.invoices.index') }}">
+                  <span class="iconify lucide--file-text size-4"></span>
+                  Invoices
                 </a>
                 @endif
               </div>
@@ -348,6 +348,14 @@
                       <span>My Account</span>
                     </a>
                   </li>
+                  @if (isFacilityOwner())
+                  <li>
+                    <a href="{{ route('subscription.invoices.index') }}">
+                      <span class="iconify lucide--file-text size-4"></span>
+                      <span>Invoices</span>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
                 <hr class="border-base-300" />
                 <ul class="menu w-full p-2">
@@ -367,18 +375,35 @@
         <!--  Start: Layout - Content -->
         <div id="layout-content">
           @php
-            $graceSubscription = isFacilityOwner() && !request()->routeIs('subscription.*')
-              ? app(\App\Services\Subscription\FacilitySubscriptionService::class)->current()
+            $invoiceService = app(\App\Services\PlatformInvoice\PlatformInvoiceService::class);
+            $reminderInvoice = isFacilityOwner() && !request()->routeIs('subscription.required')
+              ? $invoiceService->invoiceForReminder()
               : null;
+            $reminderPastGrace = $reminderInvoice?->isPastGrace();
+            $reminderInGrace = $reminderInvoice?->isInGracePeriod();
           @endphp
-          @if ($graceSubscription?->isInGracePeriod())
-          <div class="alert alert-warning alert-soft mb-3" role="alert">
-            <span class="iconify lucide--triangle-alert size-4"></span>
-            <span>
-              Your subscription payment failed. Update your payment method before
-              {{ $graceSubscription->grace_period_ends_at->format('M j, Y') }} to keep access.
-              <a href="{{ route('subscription.index') }}" class="link font-medium">Go to Subscription</a>
+          @if ($reminderInvoice)
+          <div class="alert {{ $reminderPastGrace ? 'alert-error' : ($reminderInGrace ? 'alert-warning' : 'alert-info') }} alert-soft mb-3 flex flex-wrap" role="alert">
+            <span class="iconify {{ $reminderInGrace || $reminderPastGrace ? 'lucide--triangle-alert' : 'lucide--file-text' }} size-4"></span>
+            <span class="flex-1 min-w-0">
+              @if ($reminderPastGrace)
+                Invoice {{ $reminderInvoice->invoice_number }} for {{ $reminderInvoice->formattedAmount() }} is past its grace period. Portal access is restricted until it is paid.
+              @elseif ($reminderInGrace)
+                Invoice {{ $reminderInvoice->invoice_number }} for {{ $reminderInvoice->formattedAmount() }} is past due. Pay by
+                <strong>{{ $reminderInvoice->graceEndsOn()->format('M j, Y') }}</strong> to keep portal access.
+              @else
+                Invoice {{ $reminderInvoice->invoice_number }} for {{ $reminderInvoice->formattedAmount() }} is due
+                <strong>{{ $reminderInvoice->due_date->format('M j, Y') }}</strong>.
+              @endif
             </span>
+            @if ($invoiceService->paymentsAvailable() && $reminderInvoice->canPayOnline())
+              <form method="POST" action="{{ route('subscription.invoices.pay', $reminderInvoice) }}">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-primary">Pay Now</button>
+              </form>
+            @else
+              <a href="{{ route('subscription.invoices.index') }}" class="btn btn-sm">View Invoices</a>
+            @endif
           </div>
           @endif
           @yield('content')

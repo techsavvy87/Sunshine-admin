@@ -130,6 +130,10 @@ class NotificationController extends Controller
             ]);
         }
 
+        if ($notification->type === 'platform_invoice') {
+            return redirect()->route('subscription.invoices.index');
+        }
+
         if ($notification->type === 'customer_profile' && !empty($notification->sender_id)) {
             return redirect()->route('edit-customer', ['id' => $notification->sender_id]);
         }
