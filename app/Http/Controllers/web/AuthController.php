@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Mail;
 use App\Models\User;
 use App\Models\VerifyPassword;
 use App\Mail\VerifyResetPassword;
+use App\Services\PlatformInvoice\PlatformInvoiceService;
 
 class AuthController extends Controller
 {
@@ -18,7 +19,7 @@ class AuthController extends Controller
         return view('auth.login');
     }
 
-    public function handleLogin(Request $request)
+    public function handleLogin(Request $request, PlatformInvoiceService $invoices)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -31,13 +32,25 @@ class AuthController extends Controller
         if (Auth::attempt($credentials, $remember)) {
             $request->session()->regenerate();
 
-            if (Auth::user()->roles->contains('title', 'customer'))
+            if (Auth::user()->roles->contains(fn ($role) => strtolower($role->title) === 'customer')) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
                 return back()->with([
                     'status' => 'fail',
                     'message' => 'Required administrator access.'
                 ]);
+            }
 
-            return redirect()->route('dashboard');
+            // Return to an invoice payment link opened from an email.
+            $intendedPath = (string) parse_url((string) $request->session()->get('url.intended'), PHP_URL_PATH);
+            if (preg_match('#/subscription/invoices/[0-9a-f-]{36}/pay$#i', $intendedPath)) {
+                return redirect()->intended(route('dashboard'));
+            }
+
+            // An invoice unpaid past its grace period must be paid first.
+            return redirect()->route($invoices->hasPortalAccess() ? 'dashboard' : 'subscription.required');
         }
 
         return back()->with([

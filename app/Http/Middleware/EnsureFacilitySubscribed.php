@@ -2,29 +2,37 @@
 
 namespace App\Http\Middleware;
 
-use App\Services\Subscription\FacilitySubscriptionService;
+use App\Services\PlatformInvoice\PlatformInvoiceService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureFacilitySubscribed
 {
-    // Routes that stay reachable without an active subscription.
-    private const EXEMPT_ROUTES = ['logout', 'subscription.*'];
+    // Routes that stay reachable while access is restricted, so the owner can
+    // still see billing notices and pay the outstanding invoice.
+    private const EXEMPT_ROUTES = [
+        'logout',
+        'subscription.*',
+        'list-notification-user',
+        'open-notification',
+        'mark-notification-read',
+        'mark-notification-read-user',
+    ];
 
-    public function __construct(private FacilitySubscriptionService $subscriptions)
+    public function __construct(private PlatformInvoiceService $invoices)
     {
     }
 
     public function handle(Request $request, Closure $next): Response
     {
-        if (!auth()->check() || $request->routeIs(...self::EXEMPT_ROUTES) || $this->subscriptions->hasActiveSubscription()) {
+        if (!auth()->check() || $request->routeIs(...self::EXEMPT_ROUTES) || $this->invoices->hasPortalAccess()) {
             return $next($request);
         }
 
         if ($request->expectsJson()) {
             return response()->json([
-                'message' => 'An active subscription is required to continue using the platform.',
+                'message' => 'Payment is required to continue using the platform.',
                 'redirect' => route('subscription.required'),
             ], 402);
         }

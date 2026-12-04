@@ -16,6 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'ensure.permission' => \App\Http\Middleware\EnsureHasPermission::class,
             'subscription' => \App\Http\Middleware\EnsureFacilitySubscribed::class,
+            'pawprint.signature' => \App\Http\Middleware\VerifyPawPrintSignature::class,
         ]);
         $middleware->validateCsrfTokens(except: [
             'stripe/subscription-webhook',
